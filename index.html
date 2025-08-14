@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Fetch & Display Users – Fetch API Demo</title>
+  <style>
+    :root {
+      --bg: #0f172a;         /* slate-900 */
+      --card: #111827;       /* gray-900 */
+      --muted: #94a3b8;      /* slate-400 */
+      --text: #e5e7eb;       /* gray-200 */
+      --accent: #22c55e;     /* green-500 */
+      --warn: #f97316;       /* orange-500 */
+      --err: #ef4444;        /* red-500 */
+      --border: #1f2937;     /* gray-800 */
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(180deg, #0b1220, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      padding: 24px 16px 8px;
+      max-width: 1100px; margin: 0 auto;
+    }
+    h1 { margin: 0 0 8px; font-weight: 700; letter-spacing: 0.2px; }
+    p.subtitle { margin: 0; color: var(--muted); }
+    .toolbar {
+      display: flex; gap: 12px; align-items: center; margin-top: 16px;
+    }
+    button {
+      background: var(--accent); color: #0b1220; border: 0; border-radius: 10px;
+      padding: 10px 14px; font-weight: 700; cursor: pointer; transition: transform .05s ease;
+    }
+    button:disabled { opacity: .6; cursor: not-allowed; }
+    button:active { transform: translateY(1px); }
+    .status { color: var(--muted); font-size: 0.95rem; }
+    .offline { color: var(--warn); font-weight: 600; }
+
+    main { max-width: 1100px; margin: 16px auto 64px; padding: 0 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card {
+      background: radial-gradient(1200px 200px at 10% 0%, rgba(255,255,255,0.05), transparent 35%), var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px; min-height: 140px; box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .card h3 { margin: 0 0 6px; font-size: 1.1rem; }
+    .muted { color: var(--muted); }
+    .addr { margin-top: 8px; line-height: 1.4; }
+    .error-box {
+      border: 1px dashed var(--err); color: var(--err); padding: 12px; border-radius: 12px; background: rgba(239,68,68,.06);
+    }
+    .loading {
+      display: inline-flex; align-items: center; gap: 10px; color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); animation: blink 1s infinite ease-in-out; }
+    .dot:nth-child(2) { animation-delay: .15s }
+    .dot:nth-child(3) { animation-delay: .3s }
+    @keyframes blink { 0%,80%,100%{ opacity:.2 } 40%{ opacity:1 } }
+    footer { max-width: 1100px; margin: 24px auto 40px; padding: 0 16px; color: var(--muted); }
+    code { color: #cbd5e1; background: #0b1220; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Public Users Directory</h1>
+    <p class="subtitle">Fetched live from <code>https://jsonplaceholder.typicode.com/users</code> using the JavaScript Fetch API.</p>
+    <div class="toolbar">
+      <button id="reloadBtn">Reload Data</button>
+      <span id="status" class="status">Ready.</span>
+      <span id="net" class="status"></span>
+    </div>
+  </header>
+
+  <main>
+    <div id="messages"></div>
+    <section id="users" class="grid" aria-live="polite"></section>
+  </main>
+
+  <footer>
+    <strong>Try this:</strong> Turn off your internet (or toggle <em>Offline</em> in DevTools → Network) and hit <em>Reload Data</em> to see error handling.
+  </footer>
+
+  <script>
+    const API_URL = 'https://jsonplaceholder.typicode.com/users';
+
+    const reloadBtn = document.getElementById('reloadBtn');
+    const statusEl = document.getElementById('status');
+    const netEl = document.getElementById('net');
+    const usersGrid = document.getElementById('users');
+    const messages = document.getElementById('messages');
+
+    function setStatus(text) { statusEl.textContent = text; }
+
+    function setOnlineBadge() {
+      netEl.textContent = navigator.onLine ? 'Online' : 'Offline';
+      netEl.className = 'status ' + (navigator.onLine ? '' : 'offline');
+    }
+
+    function userCard(u) {
+      const addr = `${u.address.street}, ${u.address.suite}, ${u.address.city} - ${u.address.zipcode}`;
+      return `
+        <article class="card">
+          <h3>${escapeHtml(u.name)}</h3>
+          <div class="muted">@${escapeHtml(u.username)} • <a href="mailto:${encodeURI(u.email)}">${escapeHtml(u.email)}</a></div>
+          <div class="addr">
+            <strong>Address:</strong><br/>
+            ${escapeHtml(addr)}
+          </div>
+          <div class="muted" style="margin-top:8px; font-size:.92rem;">☎️ ${escapeHtml(u.phone)} · 🌐 <a href="http://${escapeHtml(u.website)}" target="_blank" rel="noopener">${escapeHtml(u.website)}</a></div>
+        </article>
+      `;
+    }
+
+    function showLoading() {
+      messages.innerHTML = `
+        <div class="loading">
+          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+          <span>Loading users…</span>
+        </div>`;
+    }
+
+    function clearMessages() { messages.innerHTML = ''; }
+
+    function showError(err) {
+      messages.innerHTML = `<div class="error-box">❌ ${escapeHtml(err.message || 'Something went wrong')}</div>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+    }
+
+    // Abort fetch if it takes too long (e.g., flaky network)
+    function fetchWithTimeout(resource, options = {}) {
+      const { timeout = 10000 } = options; // 10s default
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeout);
+      return fetch(resource, { ...options, signal: controller.signal })
+        .finally(() => clearTimeout(id));
+    }
+
+    async function loadUsers() {
+      setOnlineBadge();
+      reloadBtn.disabled = true;
+      usersGrid.innerHTML = '';
+      clearMessages();
+      showLoading();
+      setStatus('Fetching…');
+
+      try {
+        const res = await fetchWithTimeout(API_URL, { timeout: 10000 });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} ${res.statusText}`);
+        }
+        const users = await res.json(); // 3. Parse JSON
+
+        clearMessages();
+        if (!Array.isArray(users) || users.length === 0) {
+          messages.innerHTML = '<div class="error-box">No users found.</div>';
+          setStatus('Done (0 users).');
+          return;
+        }
+
+        // 4. Loop and render
+        const html = users.map(userCard).join('');
+        usersGrid.innerHTML = html;
+        setStatus(`Done (${users.length} users).`);
+      } catch (err) {
+        // 5. Handle errors
+        clearMessages();
+        if (err.name === 'AbortError') {
+          showError(new Error('Request timed out. Please try again.'));
+        } else if (!navigator.onLine) {
+          showError(new Error('You appear to be offline. Reconnect and press Reload.'));
+        } else {
+          showError(err);
+        }
+        setStatus('Failed.');
+      } finally {
+        reloadBtn.disabled = false;
+      }
+    }
+
+    // 8. Reload button
+    reloadBtn.addEventListener('click', loadUsers);
+
+    // Listen for network status changes
+    window.addEventListener('online', setOnlineBadge);
+    window.addEventListener('offline', setOnlineBadge);
+
+    // Initial load
+    setOnlineBadge();
+    loadUsers();
+  </script>
+</body>
+</html>
